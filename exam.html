@@ -1371,8 +1371,17 @@
   // 시험대비 단어장은 단어 수가 적어서(현재 50개) index.html의 노출량 기반
   // 우선순위/외운 단어 20% 섞기 로직이 필요 없음 — 매번 전체 단어를 랜덤
   // 순서로 그대로 퀴즈에 낸다 (2026-09-24, index.html과 의도적으로 다름).
+  // 단, 철자 쓰기는 기말고사 단어가 123개로 늘어 너무 많아서 하루 50개로
+  // 제한(2026-11-24): 철자 점수(spellingMasteryScore)가 낮은 단어부터, 같은
+  // 점수끼리는 랜덤으로 50개 — 맞힌 단어는 점수가 올라 뒤로 밀리니 며칠에
+  // 걸쳐 전체 단어가 고르게 돌아감. 뜻 고르기는 그대로 전체 단어.
+  var SPELLING_QUIZ_SIZE = 50;
   function buildQuizQueue() {
-    return shuffleArr(words);
+    if (quizMode !== "spelling" || words.length <= SPELLING_QUIZ_SIZE) return shuffleArr(words);
+    var picked = shuffleArr(words).sort(function (a, b) {
+      return (a.spellingMasteryScore || 0) - (b.spellingMasteryScore || 0);
+    }).slice(0, SPELLING_QUIZ_SIZE);
+    return shuffleArr(picked);
   }
 
   // Rough verb detector: this word list writes verb meanings in dictionary
