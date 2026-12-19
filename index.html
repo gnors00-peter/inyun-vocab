@@ -1419,9 +1419,31 @@
     return !w.lastQuizAt || (Date.now() - w.lastQuizAt) >= MASTERED_REVIEW_COOLDOWN_MS;
   }
 
+  // 퀴즈에 나온 단어는 최소 4일 간격을 두고 다시 나오게 함 (2026-12-19).
+  // 새로 추가된 단어는 노출 횟수가 0이라 sortByExposure()가 매일 맨 앞에
+  // 세워서, 다른 단어 횟수를 따라잡을 때까지 5일 연속으로 나오는 문제가
+  // 있었음 (trousers, fireworks 등 12/14~12/18 매일 출제 확인). 한국 날짜
+  // 기준으로 1~3일 전에 나온 단어는 후보에서 뺌. 같은 날(0일)은 허용 —
+  // 뜻 고르기에서 나온 단어가 그날 철자 쓰기에도 나오는 건 원래 설계.
+  // 후보가 모자라면 가장 오래전에 나온 단어부터 채움.
+  var QUIZ_MIN_GAP_DAYS = 4;
+  function kstDayNum(ms) { return Math.floor((ms + 9 * 60 * 60 * 1000) / 86400000); }
+  function quizGapOk(w) {
+    if (!w.lastQuizAt) return true;
+    var gap = kstDayNum(Date.now()) - kstDayNum(w.lastQuizAt);
+    return gap <= 0 || gap >= QUIZ_MIN_GAP_DAYS;
+  }
+
   function buildQuizQueue() {
     var studied = words.filter(function (w) { return !!w.lastReviewed; });
-    var pool = studied.length > 0 ? studied : words.slice();
+    var basePool = studied.length > 0 ? studied : words.slice();
+    var target0 = Math.min(QUIZ_LIMIT, basePool.length);
+    var pool = basePool.filter(quizGapOk);
+    if (pool.length < target0) {
+      var cooling = basePool.filter(function (w) { return !quizGapOk(w); })
+        .sort(function (a, b) { return (a.lastQuizAt || 0) - (b.lastQuizAt || 0); });
+      pool = pool.concat(cooling.slice(0, target0 - pool.length));
+    }
     var unknown = sortByExposure(pool.filter(function (w) { return !w.mastered; }));
     var known = sortByExposure(pool.filter(function (w) { return w.mastered && offMasteredCooldown(w); }));
 
