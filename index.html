@@ -1419,18 +1419,21 @@
     return !w.lastQuizAt || (Date.now() - w.lastQuizAt) >= MASTERED_REVIEW_COOLDOWN_MS;
   }
 
-  // 퀴즈에 나온 단어는 최소 4일 간격을 두고 다시 나오게 함 (2026-12-19).
-  // 새로 추가된 단어는 노출 횟수가 0이라 sortByExposure()가 매일 맨 앞에
-  // 세워서, 다른 단어 횟수를 따라잡을 때까지 5일 연속으로 나오는 문제가
-  // 있었음 (trousers, fireworks 등 12/14~12/18 매일 출제 확인). 한국 날짜
-  // 기준으로 1~3일 전에 나온 단어는 후보에서 뺌. 같은 날(0일)은 허용 —
-  // 뜻 고르기에서 나온 단어가 그날 철자 쓰기에도 나오는 건 원래 설계.
-  // 후보가 모자라면 가장 오래전에 나온 단어부터 채움.
+  // 퀴즈에 나온 단어는 같은 모드에서 최소 4일 간격을 두고 다시 나오게 함
+  // (2026-12-19). 새로 추가된 단어는 노출 횟수가 0이라 sortByExposure()가
+  // 매일 맨 앞에 세워서 5일 연속 출제되는 문제가 있었음 (trousers, fireworks
+  // 등 12/14~12/18 매일 출제 확인). 뜻 고르기/철자 쓰기는 각각 따로
+  // 마지막 출제 시각(lastChoiceQuizAt / lastSpellingQuizAt)을 기록하고,
+  // 한국 날짜 기준 1~3일 전에 "그 모드에서" 나온 단어만 후보에서 뺌 — 다른
+  // 모드에서 나온 건 상관없음. 같은 날(0일)은 허용(중간에 새로고침돼서 큐를
+  // 다시 만들 때 대비). 후보가 모자라면 가장 오래전에 나온 단어부터 채움.
   var QUIZ_MIN_GAP_DAYS = 4;
   function kstDayNum(ms) { return Math.floor((ms + 9 * 60 * 60 * 1000) / 86400000); }
+  function modeQuizAtField(mode) { return mode === "spelling" ? "lastSpellingQuizAt" : "lastChoiceQuizAt"; }
   function quizGapOk(w) {
-    if (!w.lastQuizAt) return true;
-    var gap = kstDayNum(Date.now()) - kstDayNum(w.lastQuizAt);
+    var at = w[modeQuizAtField(quizMode)];
+    if (!at) return true;
+    var gap = kstDayNum(Date.now()) - kstDayNum(at);
     return gap <= 0 || gap >= QUIZ_MIN_GAP_DAYS;
   }
 
@@ -1440,8 +1443,9 @@
     var target0 = Math.min(QUIZ_LIMIT, basePool.length);
     var pool = basePool.filter(quizGapOk);
     if (pool.length < target0) {
+      var f = modeQuizAtField(quizMode);
       var cooling = basePool.filter(function (w) { return !quizGapOk(w); })
-        .sort(function (a, b) { return (a.lastQuizAt || 0) - (b.lastQuizAt || 0); });
+        .sort(function (a, b) { return (a[f] || 0) - (b[f] || 0); });
       pool = pool.concat(cooling.slice(0, target0 - pool.length));
     }
     var unknown = sortByExposure(pool.filter(function (w) { return !w.mastered; }));
@@ -1817,6 +1821,7 @@
     // words instead of picking randomly with no memory of past rounds.
     patch.quizAskCount = (quizWord.quizAskCount || 0) + 1;
     patch.lastQuizAt = Date.now();
+    patch[modeQuizAtField(quizMode)] = patch.lastQuizAt; // 모드별 4일 간격용
     Object.assign(quizWord, patch);
 
     renderStats();
